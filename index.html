@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自分用 英単語4択クイズ（高機能版）</title>
+<style>
+  body { font-family: sans-serif; text-align: center; padding: 20px; background: #f4f4f9; }
+  .card { background: white; max-width: 400px; margin: 0 auto; padding: 25px 20px; border-radius: 12px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+  .stats-bar { background: #e9ecef; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: #495057; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
+  .reset-btn { background: none; border: 1px solid #adb5bd; color: #6c757d; padding: 4px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; }
+  .header { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #666; }
+  .badge { background: #ff9800; color: white; padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; display: none; }
+  .word-area { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 20px 0; }
+  h1 { font-size: 32px; margin: 0; color: #333; }
+  .speak-btn { width: auto; padding: 8px 12px; margin: 0; background: #e0e7ff; color: #3730a3; font-size: 18px; border-radius: 50%; border: none; cursor: pointer; }
+  .speak-btn:active { background: #c7d2fe; }
+  button.choice-btn { display: block; width: 100%; padding: 15px; margin: 10px 0; font-size: 16px; border: none; border-radius: 8px; background: #007bff; color: white; cursor: pointer; }
+  button.choice-btn:active { background: #0056b3; }
+  button.choice-btn:disabled { background: #ccc; cursor: not-allowed; }
+  #result { font-weight: bold; font-size: 18px; margin-top: 15px; min-height: 27px; }
+  .restart-btn { background: #28a745; color: white; border: none; padding: 15px; width: 100%; border-radius: 8px; font-size: 16px; cursor: pointer; margin-top: 15px; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <!-- 追加：習得状況とリセットボタン -->
+  <div class="stats-bar">
+    <span id="mastered-count">習得済み: 0 / 0語</span>
+    <button class="reset-btn" onclick="resetProgress()">記録リセット</button>
+  </div>
+
+  <div class="header">
+    <span id="progress">問題 1 / 5</span>
+    <span id="review-badge" class="badge">復習モード</span>
+  </div>
+  
+  <div class="word-area">
+    <h1 id="word">apple</h1>
+    <button class="speak-btn" onclick="speakCurrentWord()" title="もう一度聞く">🔊</button>
+  </div>
+  
+  <div id="choices"></div>
+  <p id="result"></p>
+</div>
+
+<script>
+  // ★1回あたりの出題数（20問にしたいときはここを 20 に変えてください）
+  const QUESTIONS_PER_ROUND = 2000;
+
+  // ★ここに覚えたい単語と意味を追加してください（最低4つ以上登録してください）
+  const wordList = [
+    { word: "accept", answer: "受け入れる" },
+    { word: "achieve", answer: "達成する" },
+    { word: "act", answer: "行動する、演じる" },
+    { word: "add", answer: "加える" },
+    { word: "admit", answer: "認める" },
+    { word: "affect", answer: "影響を与える" },
+    { word: "afford", answer: "〜する余裕がある" },
+    { word: "agree", answer: "賛成する" },
+    { word: "allow", answer: "許可する" },
+    { word: "announce", answer: "発表する" },
+    { word: "apologize", answer: "謝る" },
+    { word: "appear", answer: "現れる、〜のように見える" },
+    { word: "apply", answer: "申し込む、適用する" },
+    { word: "appreciate", answer: "感謝する、高く評価する" },
+    { word: "argue", answer: "口論する、主張する" },
+    { word: "arrange", answer: "手配する、整理する" },
+    { word: "arrive", answer: "到着する" },
+    { word: "ask", answer: "尋ねる、頼む" },
+    { word: "assume", answer: "思い込む、仮定する" },
+    { word: "attach", answer: "添付する、取り付ける" },
+    { word: "attend", answer: "出席する" },
+    { word: "attract", answer: "引きつける" },
+    { word: "avoid", answer: "避ける" },
+    { word: "bake", answer: "（パンや菓子を）焼く" },
+    { word: "balance", answer: "バランスをとる" },
+    { word: "beat", answer: "打ち負かす、叩く" },
+    { word: "become", answer: "〜になる" },
+    { word: "beg", answer: "懇願する" },
+    { word: "begin", answer: "始める" },
+    { word: "behave", answer: "振る舞う" },
+    { word: "believe", answer: "信じる" },
+    { word: "belong", answer: "所属する" },
+    { word: "bend", answer: "曲げる" },
+    { word: "bet", answer: "賭ける、きっと〜だと思う" },
+    { word: "bite", answer: "噛む" },
+    { word: "blame", answer: "責める、〜のせいにする" },
+    { word: "blow", answer: "吹く" },
+    { word: "boil", answer: "沸かす、茹でる" },
+    { word: "borrow", answer: "借りる（無料）" },
+    { word: "bother", answer: "悩ませる、面倒をかける" },
+    { word: "bounce", answer: "跳ねる" },
+    { word: "break", answer: "壊す、休憩する" },
+    { word: "breathe", answer: "呼吸する" },
+    { word: "bring", answer: "持ってくる、連れてくる" },
+    { word: "build", answer: "建てる、築く" },
+    { word: "burn", answer: "燃やす、火傷する" },
+    { word: "buy", answer: "買う" },
+    { word: "calculate", answer: "計算する" },
+    { word: "call", answer: "電話する、呼ぶ" },
+    { word: "cancel", answer: "キャンセルする" },
+    { word: "care", answer: "気にかける、世話をする" },
+    { word: "carry", answer: "運ぶ" },
+    { word: "catch", answer: "捕まえる、（電車に）間に合う" },
+    { word: "cause", answer: "引き起こす" },
+    { word: "celebrate", answer: "祝う" },
+    { word: "change", answer: "変える、着替える" },
+    { word: "charge", answer: "請求する、充電する" },
+    { word: "chase", answer: "追いかける" },
+    { word: "cheat", answer: "騙す、カンニングする、浮気する" },
+    { word: "check", answer: "確認する" },
+    { word: "cheer", answer: "応援する、元気づける" },
+    { word: "chew", answer: "噛む" },
+    { word: "choose", answer: "選ぶ" },
+    { word: "clean", answer: "掃除する" },
+    { word: "clear", answer: "片付ける、晴れる" },
+    { word: "climb", answer: "登る" },
+    { word: "close", answer: "閉める" },
+    { word: "collect", answer: "集める" },
+    { word: "combine", answer: "組み合わせる" },
+    { word: "come", answer: "来る" },
+    { word: "comfort", answer: "慰める" },
+    { word: "compare", answer: "比較する" },
+    { word: "complain", answer: "文句を言う" },
+    { word: "complete", answer: "完成させる" },
+    { word: "concentrate", answer: "集中する" },
+    { word: "concern", answer: "心配させる、関係する" },
+    { word: "confirm", answer: "確認する" },
+    { word: "confuse", answer: "混乱させる" },
+    { word: "connect", answer: "つなぐ" },
+    { word: "consider", answer: "よく考える、見なす" },
+    { word: "contain", answer: "含む" },
+    { word: "continue", answer: "続ける" },
+    { word: "control", answer: "コントロールする" },
+    { word: "cook", answer: "料理する" },
+    { word: "copy", answer: "コピーする、真似する" },
+    { word: "correct", answer: "訂正する" },
+    { word: "cost", answer: "（費用が）かかる" },
+    { word: "cough", answer: "咳をする" },
+    { word: "count", answer: "数える、重要である" },
+    { word: "cover", answer: "覆う、カバーする" },
+    { word: "crash", answer: "衝突する、墜落する" },
+    { word: "create", answer: "創り出す" },
+    { word: "cross", answer: "横切る" },
+    { word: "cry", answer: "泣く、叫ぶ" },
+    { word: "cut", answer: "切る" },
+    { word: "damage", answer: "ダメージを与える" },
+    { word: "dance", answer: "踊る" },
+    { word: "deal", answer: "対処する、取引する" },
+    { word: "decide", answer: "決める" },
+    { word: "decorate", answer: "飾る" },
+    { word: "decrease", answer: "減る、減らす" },
+    { word: "deliver", answer: "配達する" },
+    { word: "demand", answer: "要求する" },
+    { word: "deny", answer: "否定する" },
+    { word: "depend", answer: "頼る、〜次第である" },
+    { word: "describe", answer: "説明する、描写する" },
+    { word: "deserve", answer: "〜に値する" },
+    { word: "design", answer: "デザインする" },
+    { word: "destroy", answer: "破壊する" },
+    { word: "develop", answer: "発達させる、開発する" },
+    { word: "die", answer: "死ぬ" },
+    { word: "dig", answer: "掘る" },
+    { word: "disagree", answer: "反対する" },
+    { word: "disappear", answer: "消える" },
+    { word: "disappoint", answer: "がっかりさせる" },
+    { word: "discover", answer: "発見する" },
+    { word: "discuss", answer: "話し合う" },
+    { word: "dislike", answer: "嫌う" },
+    { word: "divide", answer: "分ける" },
+    { word: "do", answer: "する" },
+    { word: "doubt", answer: "疑う" },
+    { word: "download", answer: "ダウンロードする" },
+    { word: "drag", answer: "引きずる" },
+    { word: "draw", answer: "（絵を）描く、引く" },
+    { word: "dream", answer: "夢を見る" },
+    { word: "dress", answer: "服を着る" },
+    { word: "drink", answer: "飲む" },
+    { word: "drive", answer: "運転する" },
+    { word: "drop", answer: "落とす、下がる" },
+    { word: "dry", answer: "乾かす" },
+    { word: "earn", answer: "（お金や信頼を）稼ぐ、得る" },
+    { word: "eat", answer: "食べる" },
+    { word: "edit", answer: "編集する" },
+    { word: "educate", answer: "教育する" },
+    { word: "embarrass", answer: "恥ずかしい思いをさせる" },
+    { word: "encourage", answer: "励ます" },
+    { word: "end", answer: "終わる" },
+    { word: "enjoy", answer: "楽しむ" },
+    { word: "enter", answer: "入る" },
+    { word: "entertain", answer: "楽しませる" },
+    { word: "escape", answer: "逃げる" },
+    { word: "estimate", answer: "見積もる" },
+    { word: "exchange", answer: "交換する" },
+    { word: "excite", answer: "ワクワクさせる" },
+    { word: "excuse", answer: "許す、言い訳する" },
+    { word: "exercise", answer: "運動する" },
+    { word: "exist", answer: "存在する" },
+    { word: "expect", answer: "期待する、予期する" },
+    { word: "experience", answer: "経験する" },
+    { word: "explain", answer: "説明する" },
+    { word: "explore", answer: "探検する" },
+    { word: "express", answer: "表現する" },
+    { word: "face", answer: "直面する、向く" },
+    { word: "fail", answer: "失敗する、落ちる" },
+    { word: "fall", answer: "落ちる、転ぶ" },
+    { word: "feed", answer: "エサをやる、食べさせる" },
+    { word: "feel", answer: "感じる" },
+    { word: "fight", answer: "戦う、喧嘩する" },
+    { word: "fill", answer: "満たす、記入する" },
+    { word: "find", answer: "見つける" },
+    { word: "finish", answer: "終える" },
+    { word: "fit", answer: "（サイズや予定が）合う" },
+    { word: "fix", answer: "修理する、直す" },
+    { word: "fly", answer: "飛ぶ" },
+    { word: "fold", answer: "折りたたむ" },
+    { word: "follow", answer: "ついて行く、フォローする" },
+    { word: "force", answer: "強制する" },
+    { word: "forget", answer: "忘れる" },
+    { word: "forgive", answer: "許す" },
+    { word: "form", answer: "形作る" },
+    { word: "freeze", answer: "凍る、固まる" },
+    { word: "fry", answer: "揚げる、炒める" },
+    { word: "gain", answer: "得る、増す" },
+    { word: "gather", answer: "集まる" },
+    { word: "get", answer: "手に入れる、着く、〜になる" },
+    { word: "give", answer: "与える" },
+    { word: "go", answer: "行く" },
+    { word: "grab", answer: "掴む、サッと取る" },
+    { word: "graduate", answer: "卒業する" },
+    { word: "greet", answer: "挨拶する" },
+    { word: "grow", answer: "育つ、成長する" },
+    { word: "guarantee", answer: "保証する" },
+    { word: "guess", answer: "推測する、〜だと思う" },
+    { word: "guide", answer: "案内する" },
+    { word: "handle", answer: "扱う、対処する" },
+    { word: "hang", answer: "掛ける、ぶら下がる" },
+    { word: "happen", answer: "起こる" },
+    { word: "hate", answer: "大嫌いである" },
+    { word: "have", answer: "持っている、食べる" },
+    { word: "head", answer: "向かう" },
+    { word: "heal", answer: "治す、癒やす" },
+    { word: "hear", answer: "聞こえる" },
+    { word: "help", answer: "助ける" },
+    { word: "hide", answer: "隠す、隠れる" },
+    { word: "hit", answer: "打つ、ぶつかる" },
+    { word: "hold", answer: "持つ、開催する" },
+    { word: "hope", answer: "望む" },
+    { word: "hug", answer: "ハグする" },
+    { word: "hurry", answer: "急ぐ" },
+    { word: "hurt", answer: "傷つける、痛む" },
+    { word: "identify", answer: "特定する、見分ける" },
+    { word: "ignore", answer: "無視する" },
+    { word: "imagine", answer: "想像する" },
+    { word: "impress", answer: "感動させる、印象づける" },
+    { word: "improve", answer: "改善する、上達する" },
+    { word: "include", answer: "含む" },
+    { word: "increase", answer: "増える、増やす" },
+    { word: "influence", answer: "影響を与える" },
+    { word: "inform", answer: "知らせる" },
+    { word: "injure", answer: "怪我をさせる" },
+    { word: "insist", answer: "強く主張する" },
+    { word: "inspire", answer: "刺激を与える、インスパイアする" },
+    { word: "install", answer: "インストールする、設置する" },
+    { word: "intend", answer: "〜するつもりである" },
+    { word: "interest", answer: "興味を持たせる" },
+    { word: "interrupt", answer: "邪魔をする、話を遮る" },
+    { word: "introduce", answer: "紹介する" },
+    { word: "invent", answer: "発明する" },
+    { word: "invite", answer: "招待する" },
+    { word: "involve", answer: "巻き込む、含む" },
+    { word: "join", answer: "参加する" },
+    { word: "joke", answer: "冗談を言う" },
+    { word: "judge", answer: "判断する" },
+    { word: "jump", answer: "ジャンプする" },
+    { word: "keep", answer: "保つ、〜し続ける" },
+    { word: "kick", answer: "蹴る" },
+    { word: "kill", answer: "殺す、時間を潰す" },
+    { word: "kiss", answer: "キスする" },
+    { word: "knock", answer: "ノックする" },
+    { word: "know", answer: "知っている" },
+    { word: "lack", answer: "〜が欠けている" },
+    { word: "land", answer: "着陸する" },
+    { word: "last", answer: "続く" },
+    { word: "laugh", answer: "笑う" },
+    { word: "lead", answer: "導く、リードする" },
+    { word: "learn", answer: "学ぶ" },
+    { word: "leave", answer: "出発する、置いていく" },
+    { word: "lend", answer: "貸す（無料）" },
+    { word: "let", answer: "〜させる" },
+    { word: "lie", answer: "嘘をつく、横になる" },
+    { word: "lift", answer: "持ち上げる" },
+    { word: "light", answer: "火をつける、照らす" },
+    { word: "like", answer: "好む" },
+    { word: "limit", answer: "制限する" },
+    { word: "listen", answer: "聴く" },
+    { word: "live", answer: "住む、生きる" },
+    { word: "load", answer: "荷物を積む、読み込む" },
+    { word: "lock", answer: "鍵をかける" },
+    { word: "look", answer: "見る、〜のように見える" },
+    { word: "lose", answer: "失う、負ける" },
+    { word: "love", answer: "愛する、大好き" },
+    { word: "lower", answer: "下げる" },
+    { word: "maintain", answer: "維持する" },
+    { word: "make", answer: "作る、〜させる" },
+    { word: "manage", answer: "なんとか〜する、管理する" },
+    { word: "mark", answer: "印をつける、採点する" },
+    { word: "marry", answer: "結婚する" },
+    { word: "match", answer: "似合う、一致する" },
+    { word: "matter", answer: "重要である" },
+    { word: "mean", answer: "意味する、〜のつもりで言う" },
+    { word: "measure", answer: "測る" },
+    { word: "meet", answer: "会う" },
+    { word: "melt", answer: "溶ける" },
+    { word: "memorize", answer: "暗記する" },
+    { word: "mention", answer: "話題に出す、言及する" },
+    { word: "mind", answer: "気にする" },
+    { word: "miss", answer: "逃す、恋しく思う" },
+    { word: "mix", answer: "混ぜる" },
+    { word: "move", answer: "動く、引っ越す" },
+    { word: "need", answer: "必要とする" },
+    { word: "nod", answer: "うなずく" },
+    { word: "notice", answer: "気づく" },
+    { word: "obey", answer: "従う" },
+    { word: "obtain", answer: "手に入れる" },
+    { word: "occur", answer: "起こる" },
+    { word: "offer", answer: "申し出る、提供する" },
+    { word: "open", answer: "開ける" },
+    { word: "operate", answer: "操作する、手術する" },
+    { word: "order", answer: "注文する、命令する" },
+    { word: "organize", answer: "整理する、企画する" },
+    { word: "overcome", answer: "乗り越える" },
+    { word: "owe", answer: "借りがある、おかげである" },
+    { word: "own", answer: "所有している" },
+    { word: "pack", answer: "荷造りする" },
+    { word: "paint", answer: "ペンキを塗る、絵を描く" },
+    { word: "park", answer: "駐車する" },
+    { word: "pass", answer: "通り過ぎる、合格する、渡す" },
+    { word: "pay", answer: "支払う" },
+    { word: "perform", answer: "演じる、実行する" },
+    { word: "permit", answer: "許可する" },
+    { word: "persuade", answer: "説得する" },
+    { word: "pick", answer: "選ぶ、摘む" },
+    { word: "place", answer: "置く" },
+    { word: "plan", answer: "計画する" },
+    { word: "play", answer: "遊ぶ、スポーツをする、演奏する" },
+    { word: "please", answer: "喜ばせる" },
+    { word: "point", answer: "指さす、指摘する" },
+    { word: "pour", answer: "注ぐ" },
+    { word: "practice", answer: "練習する" },
+    { word: "praise", answer: "褒める" },
+    { word: "pray", answer: "祈る" },
+    { word: "predict", answer: "予測する" },
+    { word: "prefer", answer: "〜の方を好む" },
+    { word: "prepare", answer: "準備する" },
+    { word: "present", answer: "提示する、贈る" },
+    { word: "press", answer: "押す" },
+    { word: "pretend", answer: "〜のふりをする" },
+    { word: "prevent", answer: "防ぐ" },
+    { word: "print", answer: "印刷する" },
+    { word: "produce", answer: "生産する" },
+    { word: "promise", answer: "約束する" },
+    { word: "pronounce", answer: "発音する" },
+    { word: "protect", answer: "守る" },
+    { word: "prove", answer: "証明する" },
+    { word: "provide", answer: "提供する" },
+    { word: "pull", answer: "引く" },
+    { word: "punish", answer: "罰する" },
+    { word: "push", answer: "押す" },
+    { word: "put", answer: "置く" },
+    { word: "quit", answer: "やめる、退職する" },
+    { word: "raise", answer: "上げる、育てる" },
+    { word: "reach", answer: "到着する、手が届く" },
+    { word: "react", answer: "反応する" },
+    { word: "read", answer: "読む" },
+    { word: "realize", answer: "気づく、実現する" },
+    { word: "receive", answer: "受け取る" },
+    { word: "recognize", answer: "認識する、見覚えがある" },
+    { word: "recommend", answer: "おすすめする" },
+    { word: "record", answer: "記録する、録音する" },
+    { word: "recover", answer: "回復する" },
+    { word: "reduce", answer: "減らす" },
+    { word: "refer", answer: "言及する、参照する" },
+    { word: "reflect", answer: "反射する、反映する" },
+    { word: "refuse", answer: "断る" },
+    { word: "regret", answer: "後悔する" },
+    { word: "relate", answer: "関係する、共感する" },
+    { word: "relax", answer: "リラックスする" },
+    { word: "release", answer: "解放する、発売する" },
+    { word: "rely", answer: "頼る" },
+    { word: "remain", answer: "〜のままである、残る" },
+    { word: "remember", answer: "覚えている、思い出す" },
+    { word: "remind", answer: "思い出させる" },
+    { word: "remove", answer: "取り除く" },
+    { word: "rent", answer: "借りる（有料）、貸す" },
+    { word: "repair", answer: "修理する" },
+    { word: "repeat", answer: "繰り返す" },
+    { word: "replace", answer: "取り替える" },
+    { word: "reply", answer: "返信する" },
+    { word: "report", answer: "報告する" },
+    { word: "represent", answer: "代表する、表す" },
+    { word: "request", answer: "要請する" },
+    { word: "require", answer: "必要とする" },
+    { word: "rescue", answer: "救助する" },
+    { word: "research", answer: "研究する、調べる" },
+    { word: "reserve", answer: "予約する" },
+    { word: "respect", answer: "尊敬する" },
+    { word: "respond", answer: "返答する" },
+    { word: "rest", answer: "休む" },
+    { word: "result", answer: "結果として〜になる" },
+    { word: "retire", answer: "引退する" },
+    { word: "return", answer: "戻る、返す" },
+    { word: "review", answer: "復習する、レビューする" },
+    { word: "ride", answer: "乗る" },
+    { word: "ring", answer: "鳴る、電話をかける" },
+    { word: "rise", answer: "上がる、昇る" },
+    { word: "risk", answer: "危険を冒す" },
+    { word: "roll", answer: "転がる、巻く" },
+    { word: "ruin", answer: "台無しにする" },
+    { word: "run", answer: "走る、経営する" },
+    { word: "rush", answer: "急ぐ" },
+    { word: "satisfy", answer: "満足させる" },
+    { word: "save", answer: "救う、貯金する、保存する" },
+    { word: "say", answer: "言う" },
+    { word: "scare", answer: "怖がらせる" },
+    { word: "search", answer: "探す、検索する" },
+    { word: "see", answer: "見る、会う、分かる" },
+    { word: "seem", answer: "〜のように思われる" },
+    { word: "select", answer: "選ぶ" },
+    { word: "sell", answer: "売る" },
+    { word: "send", answer: "送る" },
+    { word: "separate", answer: "分ける" },
+    { word: "serve", answer: "仕える、食事を出す" },
+    { word: "set", answer: "セットする、沈む" },
+    { word: "settle", answer: "落ち着く、解決する" },
+    { word: "shake", answer: "振る、震える" },
+    { word: "share", answer: "分かち合う、シェアする" },
+    { word: "shave", answer: "剃る" },
+    { word: "shine", answer: "輝く" },
+    { word: "shoot", answer: "撃つ、撮影する" },
+    { word: "shop", answer: "買い物をする" },
+    { word: "shout", answer: "叫ぶ" },
+    { word: "show", answer: "見せる" },
+    { word: "shut", answer: "閉める" },
+    { word: "sigh", answer: "ため息をつく" },
+    { word: "sign", answer: "サインする" },
+    { word: "sing", answer: "歌う" },
+    { word: "sink", answer: "沈む" },
+    { word: "sit", answer: "座る" },
+    { word: "skip", answer: "飛ばす、サボる" },
+    { word: "sleep", answer: "寝る" },
+  ];
+
+  // 正解した単語を保存する仕組み
+  const STORAGE_KEY = "my_vocab_mastered_v2";
+  let masteredWords = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+
+  let currentQueue = []; // 現在の出題リスト
+  let wrongWords = [];   // 間違えた単語リスト
+  let currentIndex = 0;
+  let isReviewMode = false;
+
+  // 習得数の表示を更新
+  function updateStats() {
+    document.getElementById("mastered-count").textContent = 
+      `習得済み: ${masteredWords.length} / ${wordList.length}語`;
+  }
+
+  // 学習記録のリセット
+  function resetProgress() {
+    if (confirm("学習記録をリセットして、すべての単語を未習得に戻しますか？")) {
+      masteredWords = [];
+      localStorage.removeItem(STORAGE_KEY);
+      updateStats();
+      startNextSet();
+    }
+  }
+
+  // 配列をシャッフルする関数
+  function shuffle(array) {
+    return array.slice().sort(() => Math.random() - 0.5);
+  }
+
+  // 未習得の単語からランダムで10問（QUESTIONS_PER_ROUND）だけ選ぶ関数
+  function startNextSet() {
+    const unmastered = wordList.filter(item => !masteredWords.includes(item.word));
+    
+    if (unmastered.length === 0) {
+      showAllComplete();
+      return;
+    }
+
+    const nextBatch = shuffle(unmastered).slice(0, QUESTIONS_PER_ROUND);
+    startQuiz(nextBatch, false);
+  }
+
+  // クイズの初期化・開始
+  function startQuiz(words, review = false) {
+    currentQueue = shuffle(words);
+    wrongWords = [];
+    currentIndex = 0;
+    isReviewMode = review;
+    
+    updateStats();
+    document.getElementById("review-badge").style.display = isReviewMode ? "inline-block" : "none";
+    loadQuestion();
+  }
+
+  // 音声読み上げ機能
+  function speakWord(text) {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const uttr = new SpeechSynthesisUtterance(text);
+      uttr.lang = "en-US";
+      uttr.rate = 0.9;
+      window.speechSynthesis.speak(uttr);
+    }
+  }
+
+  function speakCurrentWord() {
+    if (currentQueue[currentIndex]) {
+      speakWord(currentQueue[currentIndex].word);
+    }
+  }
+
+  // 問題の読み込み
+  function loadQuestion() {
+    const resultEl = document.getElementById("result");
+    resultEl.textContent = "";
+    
+    const q = currentQueue[currentIndex];
+    document.getElementById("progress").textContent = `問題 ${currentIndex + 1} / ${currentQueue.length}`;
+    document.getElementById("word").textContent = q.word;
+
+    speakWord(q.word);
+
+    // 選択肢の自動生成（全単語リストからランダムに3つダミーを選ぶ）
+    const otherAnswers = wordList
+      .filter(item => item.answer !== q.answer)
+      .map(item => item.answer);
+    const randomWrongChoices = shuffle(otherAnswers).slice(0, 3);
+    const allChoices = shuffle([q.answer, ...randomWrongChoices]);
+
+    const choicesDiv = document.getElementById("choices");
+    choicesDiv.innerHTML = "";
+    
+    allChoices.forEach(choice => {
+      const btn = document.createElement("button");
+      btn.className = "choice-btn";
+      btn.textContent = choice;
+      btn.onclick = () => checkAnswer(choice);
+      choicesDiv.appendChild(btn);
+    });
+  }
+
+  // 答え合わせ
+  function checkAnswer(selected) {
+    const buttons = document.querySelectorAll(".choice-btn");
+    buttons.forEach(b => b.disabled = true);
+
+    const q = currentQueue[currentIndex];
+    const resultEl = document.getElementById("result");
+    
+    if (selected === q.answer) {
+      resultEl.textContent = "⭕ 正解！";
+      resultEl.style.color = "green";
+
+      // 正解したら習得済みリストに追加して保存
+      if (!masteredWords.includes(q.word)) {
+        masteredWords.push(q.word);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(masteredWords));
+        updateStats();
+      }
+    } else {
+      resultEl.textContent = `❌ 不正解... 正解は「${q.answer}」`;
+      resultEl.style.color = "red";
+      wrongWords.push(q);
+    }
+
+    setTimeout(() => {
+      currentIndex++;
+      if (currentIndex < currentQueue.length) {
+        loadQuestion();
+      } else {
+        finishRound();
+      }
+    }, 1200);
+  }
+
+  // 1セット終わったときの処理
+  function finishRound() {
+    const choicesDiv = document.getElementById("choices");
+    const resultEl = document.getElementById("result");
+    choicesDiv.innerHTML = "";
+    resultEl.textContent = "";
+
+    if (wrongWords.length > 0) {
+      document.getElementById("word").textContent = "復習タイム！";
+      document.getElementById("progress").textContent = `残り ${wrongWords.length} 問`;
+      
+      const btn = document.createElement("button");
+      btn.className = "restart-btn";
+      btn.textContent = `間違えた ${wrongWords.length} 問を復習する`;
+      btn.onclick = () => startQuiz(wrongWords, true);
+      choicesDiv.appendChild(btn);
+    } else {
+      const remaining = wordList.length - masteredWords.length;
+      if (remaining === 0) {
+        showAllComplete();
+        return;
+      }
+
+      document.getElementById("word").textContent = "🎉 セットクリア！";
+      document.getElementById("progress").textContent = `残り ${remaining} 語`;
+      document.getElementById("review-badge").style.display = "none";
+
+      const btn = document.createElement("button");
+      btn.className = "restart-btn";
+      btn.textContent = `次の ${Math.min(QUESTIONS_PER_ROUND, remaining)} 問へ進む`;
+      btn.onclick = () => startNextSet();
+      choicesDiv.appendChild(btn);
+    }
+  }
+
+  // すべて覚えきったときの画面
+  function showAllComplete() {
+    const choicesDiv = document.getElementById("choices");
+    choicesDiv.innerHTML = "";
+    document.getElementById("result").textContent = "";
+    document.getElementById("word").textContent = "🏆 全問コンプリート！";
+    document.getElementById("progress").textContent = "完了";
+    document.getElementById("review-badge").style.display = "none";
+
+    const btn = document.createElement("button");
+    btn.className = "restart-btn";
+    btn.textContent = "記録をリセットして最初からやる";
+    btn.onclick = () => resetProgress();
+    choicesDiv.appendChild(btn);
+  }
+
+  // 初回スタート（未習得から最大10問を選んで開始）
+  startNextSet();
+</script>
+
+</body>
+</html>
